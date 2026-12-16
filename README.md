@@ -168,6 +168,10 @@ black --check backend/app backend/tests
 
 Tests cover classification, route inference, source normalisation, provider parsing, rate-limit handling, FIDS parsing and merge, and the takeoff/landing detector. [CI](.github/workflows/ci.yml) runs linting, formatting, tests and a Docker build on every push and pull request.
 
+## Performance
+
+Measured locally with autocannon against the synthetic `demo` feed (45 aircraft), 10 s per run, no errors. Per-request work was dominated by `nearest_place`, which scanned every airport for every aircraft; memoising it raised read throughput on `/api/flights` from about 106 to about 1,285 requests/s at 10 connections (2,228/s at 50), and cut p99 latency at 50 connections from about 774 ms to 30 ms. Figures are from one laptop and the demo feed, not the live deployment.
+
 ## Deployment
 
 - **Render:** create a Blueprint from this repo. It uses [`render.yaml`](render.yaml). Free tier, no card needed.
