@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 from . import board
 from . import route as route_db
@@ -75,6 +76,7 @@ def _bearing(from_lat: float, from_lon: float, to_lat: float, to_lon: float) -> 
     return (math.degrees(math.atan2(y, x)) + 360) % 360
 
 
+@lru_cache(maxsize=4096)
 def nearest_place(lat: float, lon: float) -> str | None:
     best = None
     best_nm = 1e9
