@@ -138,6 +138,10 @@ Settings live in `backend/.env`. See [`.env.example`](backend/.env.example) for 
 | `PERSIST` / `DB_PATH` | `true` / `flights.db` | SQLite position history |
 | `HISTORY_KEEP_HOURS` | `48` | Position history older than this is deleted hourly; `0` keeps everything |
 | `WS_MAX_CLIENTS` | `500` | WebSocket clients accepted at once; more are refused with code 1013 |
+| `CACHE_TTL` | `1.0` | Seconds a built `/api/flights` and `/api/stats` body is reused (the feed moves every 5 s or more); `0` disables |
+| `REDIS_URL` | _(unset)_ | Optional `redis://host:6379/0`. Shares the response cache and rate-limit counters across instances; unset keeps everything in-process. If Redis goes down the app keeps serving from memory |
+| `RATE_LIMIT_PER_MIN` | `0` | Requests per client per minute on `/api/*`, answered with `429` and `Retry-After`; `0` is off |
+| `TRUST_PROXY_HEADERS` | `false` | Take the client IP from the last `X-Forwarded-For` hop. Set it with the rate limit when behind exactly one trusted proxy, otherwise every client looks like the proxy |
 | `SCHEDULE_PROVIDER` | none | `aerodatabox` or `flightaware`, needs `SCHEDULE_API_KEY` |
 | `SCHEDULE_ALL` | `false` | Query the schedule API for every flight, not only unresolved ones |
 | `SCHEDULE_MAX_PER_HOUR` / `_PER_DAY` | `30` / `300` | Hard quota limits |
@@ -169,11 +173,20 @@ ruff check backend/
 black --check backend/app backend/tests
 ```
 
-Tests cover classification, route inference, source normalisation, provider parsing, rate-limit handling, FIDS parsing and merge, and the takeoff/landing detector. [CI](.github/workflows/ci.yml) runs linting, formatting, tests and a Docker build on every push and pull request.
+Tests cover the response cache, rate limiter and Redis fallback, classification, route inference, source normalisation, provider parsing, rate-limit handling, FIDS parsing and merge, and the takeoff/landing detector. [CI](.github/workflows/ci.yml) runs linting, formatting, tests and a Docker build on every push and pull request.
 
 ## Performance
 
 Measured locally with autocannon against the synthetic `demo` feed (45 aircraft), 10 s per run, no errors. Per-request work was dominated by `nearest_place`, which scanned every airport for every aircraft; memoising it raised read throughput on `/api/flights` from about 106 to about 1,285 requests/s at 10 connections (2,228/s at 50), and cut p99 latency at 50 connections from about 774 ms to 30 ms. Figures are from one laptop and the demo feed, not the live deployment.
+
+A second pass measured the response cache ([`app/cache.py`](backend/app/cache.py)) on a full-size feed: 650 synthetic domestic aircraft, one uvicorn worker, 20 connections, 10 s per run, no errors. Before it, every request rebuilt the flight list and re-validated every row through pydantic; now the serialized body is built once per `CACHE_TTL` and served as bytes.
+
+| Endpoint | Before | After |
+| --- | --- | --- |
+| `/api/flights` | 59 req/s, p50 320 ms, p99 524 ms | 609 req/s, p50 29 ms, p99 83 ms |
+| `/api/stats` | 160 req/s, p50 120 ms, p99 183 ms | 1,326 req/s, p50 14 ms, p99 28 ms |
+
+The response bodies are identical to the uncached ones (same rows, keys and key order). The cost is up to `CACHE_TTL` seconds of staleness. These runs used the in-process cache only; the Redis layer is covered by tests against fakeredis and, in CI, a real Redis service, but I have not benchmarked it, and with a single instance it adds a network hop rather than speed. Its value is sharing the cache and the rate-limit budget when several instances run.
 
 ## Deployment
 

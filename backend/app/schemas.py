@@ -86,6 +86,14 @@ class FeedStat(BaseModel):
     note: str = Field("", description="one-line status, e.g. 'quota exhausted (429); retry in 5400s'")
 
 
+class CacheStats(BaseModel):
+    ttl_s: float
+    l1_hits: int
+    redis_hits: int
+    builds: int
+    redis: str = Field(description='"off" | "up" | "cooling-down" (Redis failed; in-process fallback)')
+
+
 class Health(BaseModel):
     ok: bool
     tracked: int
@@ -95,6 +103,7 @@ class Health(BaseModel):
     routes: RouteStats
     board: BoardStats
     movements: MovementStats | None = None
+    cache: CacheStats | None = None
 
 
 class Airport(BaseModel):

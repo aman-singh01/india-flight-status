@@ -11,7 +11,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Response, WebSocket, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import board, db, metrics, schemas
+from . import board, cache, db, metrics, schemas
 from . import route as route_db
 from .config import settings
 from .domestic import _airlines, _airports
@@ -19,7 +19,7 @@ from .fids.base import normalize_pushed
 from .ingest import feed_stats, run_ingest
 from .models import flight_dict
 from .movements import movement_log
-from .security import SecurityHeadersMiddleware
+from .security import RateLimitMiddleware, SecurityHeadersMiddleware
 from .status import lookup as status_lookup
 from .store import store
 from .ws import manager, push_loop
@@ -41,6 +41,35 @@ def domestic_flights() -> list[dict]:
     return board.merge(adsb)
 
 
+def _json(body: bytes) -> Response:
+    # A pre-serialized body skips FastAPI's per-request response_model validation (the
+    # model is validated once, when the cached body is built); OpenAPI still shows it.
+    return Response(content=body, media_type="application/json")
+
+
+def _flights_body() -> bytes:
+    fl = domestic_flights()
+    return (
+        schemas.FlightsResponse.model_validate({"count": len(fl), "flights": fl}).model_dump_json().encode()
+    )
+
+
+def _stats_body() -> bytes:
+    fl = domestic_flights()
+    by_airline: dict[str, int] = {}
+    airborne = 0
+    for f in fl:
+        by_airline[f["airline"]] = by_airline.get(f["airline"], 0) + 1
+        if (f["alt_ft"] or 0) > 1000:
+            airborne += 1
+    out = {
+        "total": len(fl),
+        "airborne": airborne,
+        "by_airline": dict(sorted(by_airline.items(), key=lambda kv: -kv[1])),
+    }
+    return schemas.Stats.model_validate(out).model_dump_json().encode()
+
+
 def payload() -> dict:
     return {"type": "flights", "ts": time.time(), "flights": domestic_flights()}
 
@@ -48,6 +77,7 @@ def payload() -> dict:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await db.init()
+    cache.connect()
     tasks = [
         asyncio.create_task(run_ingest()),
         asyncio.create_task(push_loop(max(2.0, settings.poll_interval), payload)),
@@ -62,6 +92,7 @@ async def lifespan(app: FastAPI):
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await cache.close()
         await db.close()
 
 
@@ -83,6 +114,7 @@ app = FastAPI(
         {"name": "ops", "description": "Health and ingest/resolver stats."},
     ],
 )
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -104,14 +136,14 @@ async def health():
         "routes": route_db.stats(),
         "board": board.stats(),
         "movements": movement_log.stats(),
+        "cache": cache.responses.stats(),
     }
 
 
 @app.get("/api/flights", response_model=schemas.FlightsResponse, tags=["flights"])
 async def flights():
     """Every domestic flight currently in coverage with a resolvable origin & destination."""
-    fl = domestic_flights()
-    return {"count": len(fl), "flights": fl}
+    return _json(await cache.responses.get("flights", _flights_body))
 
 
 @app.get("/api/status/{query}", response_model=schemas.FlightStatus, tags=["status"])
@@ -218,18 +250,7 @@ async def airlines():
 @app.get("/api/stats", response_model=schemas.Stats, tags=["reference"])
 async def stats():
     """Totals and a by-airline breakdown of the current domestic feed."""
-    fl = domestic_flights()
-    by_airline: dict[str, int] = {}
-    airborne = 0
-    for f in fl:
-        by_airline[f["airline"]] = by_airline.get(f["airline"], 0) + 1
-        if (f["alt_ft"] or 0) > 1000:
-            airborne += 1
-    return {
-        "total": len(fl),
-        "airborne": airborne,
-        "by_airline": dict(sorted(by_airline.items(), key=lambda kv: -kv[1])),
-    }
+    return _json(await cache.responses.get("stats", _stats_body))
 
 
 @app.websocket("/ws")

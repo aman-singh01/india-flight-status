@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .cache import limiter
+from .config import settings
+
 CSP = "; ".join(
     [
         "default-src 'self'",
@@ -56,3 +59,51 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class RateLimitMiddleware:
+    """Per-client request limit on /api/*, answering 429 + Retry-After past the budget.
+
+    Pure ASGI like the middleware above; the counters live in `cache.limiter` (Redis when
+    configured, so instances share one budget). Off unless RATE_LIMIT_PER_MIN > 0.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    @staticmethod
+    def client_ip(scope: Scope) -> str:
+        if settings.trust_proxy_headers:
+            for k, v in scope.get("headers", []):
+                if k == b"x-forwarded-for":
+                    hop = v.decode("latin-1").split(",")[-1].strip()
+                    if hop:
+                        return hop[:64]
+        client = scope.get("client")
+        return client[0] if client else "unknown"
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or settings.rate_limit_per_min <= 0
+            or not scope["path"].startswith("/api/")
+        ):
+            await self.app(scope, receive, send)
+            return
+        ok, retry = await limiter.check(self.client_ip(scope))
+        if ok:
+            await self.app(scope, receive, send)
+            return
+        body = b'{"detail":"rate limit exceeded"}'
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 429,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode()),
+                    (b"retry-after", str(retry).encode()),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
