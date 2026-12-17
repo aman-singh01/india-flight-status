@@ -8,6 +8,8 @@ from .config import settings
 
 _db: aiosqlite.Connection | None = None
 _last_write: dict[str, float] = {}
+_last_purge = 0.0
+_PURGE_EVERY = 600.0  # seconds between history clean-ups
 
 
 async def init() -> None:
@@ -53,6 +55,28 @@ async def write_positions(tracked) -> None:
             rows,
         )
         await _db.commit()
+    if now - _last_purge >= _PURGE_EVERY:
+        await purge_old(now)
+
+
+async def purge_old(now: float | None = None) -> int:
+    """Delete history older than ``history_keep_hours`` and forget idle aircraft.
+
+    Without this the positions table grows by tens of thousands of rows an hour.
+    Returns the number of rows deleted.
+    """
+    global _last_purge
+    now = time.time() if now is None else now
+    _last_purge = now
+    for hexid in [h for h, ts in _last_write.items() if now - ts > 3600.0]:
+        del _last_write[hexid]  # keeps this dict from growing with every aircraft ever seen
+    if _db is None or settings.history_keep_hours <= 0:
+        return 0
+    cur = await _db.execute(
+        "DELETE FROM positions WHERE ts < ?", (now - settings.history_keep_hours * 3600.0,)
+    )
+    await _db.commit()
+    return cur.rowcount or 0
 
 
 async def track_for(hexid: str, limit: int = 1500) -> list[list]:

@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Callable
 
 from fastapi import WebSocket
 
 from . import metrics
+
+log = logging.getLogger("ws")
 
 
 class WSManager:
@@ -43,5 +46,5 @@ async def push_loop(interval: float, build_payload: Callable[[], dict]) -> None:
             try:
                 await manager.broadcast(build_payload())
             except Exception:
-                pass
+                log.exception("websocket broadcast failed")
         await asyncio.sleep(interval)

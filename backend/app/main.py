@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -142,7 +143,10 @@ async def history_span():
 
 
 @app.get("/api/history", response_model=schemas.HistorySnapshot, tags=["history"])
-async def history(at: float, window: float = 240.0):
+async def history(
+    at: float = Query(..., ge=0, le=4_102_444_800, description="unix time to look up"),
+    window: float = Query(240.0, gt=0, le=3600, description="how far back to look, in seconds"),
+):
     """Every aircraft's last known position at unix time `at` (looking back `window` s)."""
     return {"at": round(at), "aircraft": await db.snapshot(at, window)}
 
@@ -228,6 +232,9 @@ async def stats():
 
 @app.websocket("/ws")
 async def ws_endpoint(websocket: WebSocket) -> None:
+    if len(manager.active) >= settings.ws_max_clients:
+        await websocket.close(code=1013)  # "try again later"
+        return
     await manager.connect(websocket)
     try:
         await websocket.send_json(payload())
@@ -248,7 +255,7 @@ async def ingest_fids(payload: schemas.FidsIngest, authorization: str = Header(d
     if not settings.fids_ingest_token:
         raise HTTPException(status_code=503, detail="push ingest disabled (set FIDS_INGEST_TOKEN)")
     token = authorization.removeprefix("Bearer ").strip()
-    if token != settings.fids_ingest_token:
+    if not hmac.compare_digest(token.encode(), settings.fids_ingest_token.encode()):
         raise HTTPException(status_code=401, detail="bad or missing ingest token")
     iata = payload.airport.strip().upper()
     if iata not in _AIRPORT_BY_IATA:

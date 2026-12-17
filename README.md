@@ -135,6 +135,8 @@ Settings live in `backend/.env`. See [`.env.example`](backend/.env.example) for 
 | `STALE_TTL` | `210` | Seconds before an unseen aircraft is dropped |
 | `MOVEMENTS_KEEP_HOURS` | `12` | How long takeoffs and landings are kept in memory |
 | `PERSIST` / `DB_PATH` | `true` / `flights.db` | SQLite position history |
+| `HISTORY_KEEP_HOURS` | `48` | Position history older than this is deleted hourly; `0` keeps everything |
+| `WS_MAX_CLIENTS` | `500` | WebSocket clients accepted at once; more are refused with code 1013 |
 | `SCHEDULE_PROVIDER` | none | `aerodatabox` or `flightaware`, needs `SCHEDULE_API_KEY` |
 | `SCHEDULE_ALL` | `false` | Query the schedule API for every flight, not only unresolved ones |
 | `SCHEDULE_MAX_PER_HOUR` / `_PER_DAY` | `30` / `300` | Hard quota limits |
