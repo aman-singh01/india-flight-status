@@ -108,7 +108,7 @@ function sortBoard(list, mode) {
 }
 
 function bxCell(k, v) {
-  return `<div><span class="k">${k}</span><span class="v mono">${v}</span></div>`;
+  return `<div><span class="k">${k}</span><span class="v mono">${escHtml(v)}</span></div>`;
 }
 
 function boardRow(f) {
@@ -118,7 +118,7 @@ function boardRow(f) {
   const open = boardExpanded.has(f.hex);
 
   const arrow = '<span class="ar">→</span>';
-  const ap = (c) => (c ? `<span class="apx" data-ap="${c}" title="${c} airport board">${c}</span>` : "");
+  const ap = (c) => (c ? `<span class="apx" data-ap="${escHtml(c)}" title="${escHtml(c)} airport board">${escHtml(c)}</span>` : "");
   const routeShort =
     dep && arr ? `${ap(dep)}${arrow}${ap(arr)}`
     : arr ? `${arrow}${ap(arr)}`
@@ -146,7 +146,7 @@ function boardRow(f) {
       : "";
   const delayChip =
     s && s.delay_min != null && s.delay_min >= 10
-      ? ` <span class="bdelay">+${s.delay_min}m</span>`
+      ? ` <span class="bdelay">+${escHtml(s.delay_min)}m</span>`
       : "";
   const hasPos = f.lat != null;
   const liveCells = hasPos
@@ -167,20 +167,20 @@ function boardRow(f) {
            ${schedCells}
          </div>
          <div class="brow-act">
-           ${hasPos ? `<button class="sv-track" data-track="${f.hex}">Track on map →</button>` : ""}
-           ${f.flight_no ? `<button class="bshare" data-share="${f.flight_no}">🔗 link to this flight</button>` : ""}
+           ${hasPos ? `<button class="sv-track" data-track="${escHtml(f.hex)}">Track on map →</button>` : ""}
+           ${f.flight_no ? `<button class="bshare" data-share="${escHtml(f.flight_no)}">🔗 link to this flight</button>` : ""}
          </div>
        </div>`
     : "";
-  return `<div class="brow${open ? " x" : ""}" data-hex="${f.hex}">
+  return `<div class="brow${open ? " x" : ""}" data-hex="${escHtml(f.hex)}">
     <button class="brow-main">
       <span class="bf">
-        <span class="bf-no">${f.flight_no || f.callsign || f.hex}</span>
-        <span class="bf-sub">${[f.airline, f.type].filter(Boolean).join(" · ")}</span>
+        <span class="bf-no">${escHtml(f.flight_no || f.callsign || f.hex)}</span>
+        <span class="bf-sub">${escHtml([f.airline, f.type].filter(Boolean).join(" · "))}</span>
       </span>
-      <span class="bbadge" style="--c:${c}">${f.phase}</span>
+      <span class="bbadge" style="--c:${c}">${escHtml(f.phase)}</span>
       <span class="broute mono">${routeShort}${delayChip}</span>
-      <span class="bpos">${f.phase_detail}${f.near ? " · " + f.near : ""}</span>
+      <span class="bpos">${escHtml(f.phase_detail)}${f.near ? " · " + escHtml(f.near) : ""}</span>
     </button>${exp}
   </div>`;
 }
@@ -210,13 +210,13 @@ function renderScopeBanner() {
     const a = inScoped.filter((f) => f.arr === scope.value).length;
     const city = airportCity.get(scope.value);
     b.innerHTML =
-      `<span class="scope-h">&#9992; ${city ? city + " &middot; " : ""}${scope.value}</span>` +
+      `<span class="scope-h">&#9992; ${city ? escHtml(city) + " &middot; " : ""}${escHtml(scope.value)}</span>` +
       `<span class="scope-sub">${d} departures &middot; ${a} arrivals</span>${back}`;
   } else {
     const hit = state.flights.find(inScope);
     b.innerHTML =
-      `<span class="scope-h">${scope.value}</span>` +
-      `<span class="scope-sub">${hit ? [hit.airline, hit.phase].filter(Boolean).join(" &middot; ") : "not on the live board"}</span>${back}`;
+      `<span class="scope-h">${escHtml(scope.value)}</span>` +
+      `<span class="scope-sub">${hit ? [hit.airline, hit.phase].filter(Boolean).map(escHtml).join(" &middot; ") : "not on the live board"}</span>${back}`;
   }
 }
 
@@ -256,7 +256,7 @@ function renderBoard() {
   } else if (scope.kind === "flight") {
     if (!statusFallback || statusFallback.query !== scope.value.toLowerCase()) lookupOne(scope.value);
     listEl.innerHTML =
-      `<div class="board-empty">${scope.value} isn't on the live board right now.` +
+      `<div class="board-empty">${escHtml(scope.value)} isn't on the live board right now.` +
       (statusFallback && statusFallback.query === scope.value.toLowerCase()
         ? renderFallback(statusFallback.data)
         : "") +
@@ -264,7 +264,7 @@ function renderBoard() {
   } else if (q) {
     const canLookup = /^[0-9a-z]{2}[0-9a-z]*\d/i.test(q);
     listEl.innerHTML =
-      `<div class="board-empty">No flight in the live list matches “${q}”.` +
+      `<div class="board-empty">No flight in the live list matches “${escHtml(q)}”.` +
       (canLookup ? ` <button id="board-lookup">Look it up anyway &rarr;</button>` : "") +
       (statusFallback && statusFallback.query === q ? renderFallback(statusFallback.data) : "") +
       `</div>`;
@@ -272,7 +272,7 @@ function renderBoard() {
     if (lk) lk.addEventListener("click", () => lookupOne(q));
   } else if (scope.kind === "airport") {
     listEl.innerHTML =
-      `<div class="board-empty">No flights to or from ${scope.value} in coverage right now.</div>` +
+      `<div class="board-empty">No flights to or from ${escHtml(scope.value)} in coverage right now.</div>` +
       movementsHtml();
   } else {
     listEl.innerHTML = `<div class="board-empty">Waiting for the feed…</div>`;
@@ -288,7 +288,11 @@ const MV_HOW = {
   touchdown: "landed",
   "lost-on-approach": "last heard on final approach",
 };
-const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Every value that came from the API, the URL or the filter box goes through this before it is
+// put in innerHTML: feed text (callsigns, scraped airport boards) is not trusted.
+function escHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
 
 function loadMovements() {
   if (scope.kind !== "airport") return;
@@ -334,7 +338,7 @@ function movementsHtml() {
   const rows = movements.rows;
   const head = `<div class="bsub">&#128225; Seen on ADS-B &middot; last 6 h (${rows.length})</div>`;
   if (!rows.length)
-    return head + `<div class="mv-empty">No takeoffs or landings heard at ${scope.value} since this server started watching.</div>`;
+    return head + `<div class="mv-empty">No takeoffs or landings heard at ${escHtml(scope.value)} since this server started watching.</div>`;
   const more =
     rows.length > MV_PREVIEW
       ? `<button class="mv-more" data-mvmore>${mvExpanded ? "show fewer" : "show all " + rows.length}</button>`
@@ -358,11 +362,11 @@ async function lookupOne(q) {
 function renderFallback(d) {
   if (d.found) {
     return `<div class="board-fallback">
-      <b>${d.flight_no}</b> · ${d.airline || "?"} · ${d.status} · ${d.detail}${d.near ? " · " + d.near : ""}
-      <button class="sv-track" onclick="trackOnMap('${d.hex}')">Track on map &rarr;</button>
+      <b>${escHtml(d.flight_no)}</b> · ${escHtml(d.airline || "?")} · ${escHtml(d.status)} · ${escHtml(d.detail)}${d.near ? " · " + escHtml(d.near) : ""}
+      <button class="sv-track" data-track="${escHtml(d.hex)}">Track on map &rarr;</button>
     </div>`;
   }
-  return `<div class="board-fallback err">${d.reason}</div>`;
+  return `<div class="board-fallback err">${escHtml(d.reason)}</div>`;
 }
 
 el("board-filter").addEventListener("input", renderBoard);
@@ -1033,24 +1037,24 @@ async function refreshDetail() {
   const rarr = d.arr || "";
   const arw = '<span class="arrow">&rarr;</span>';
   const route =
-    rdep && rarr ? `<span>${rdep}</span>${arw}<span>${rarr}</span>`
-    : rarr ? `${arw}<span>${rarr}</span>`
-    : rdep ? `<span>${rdep}</span>${arw}`
+    rdep && rarr ? `<span>${escHtml(rdep)}</span>${arw}<span>${escHtml(rarr)}</span>`
+    : rarr ? `${arw}<span>${escHtml(rarr)}</span>`
+    : rdep ? `<span>${escHtml(rdep)}</span>${arw}`
     : '<span class="unk">&mdash;</span>';
   const row = (k, v) => `<div><div class="k">${k}</div><div class="v mono">${v}</div></div>`;
-  const f2 = (n, s = "") => (n == null ? "&mdash;" : Number(n).toLocaleString() + s);
+  const f2 = (n, s = "") => (n == null ? "&mdash;" : escHtml(Number(n).toLocaleString()) + s);
   el("detail-body").innerHTML =
-    `<div class="d-head"><span class="d-flightno">${d.flight_no || d.callsign || d.hex}</span></div>` +
-    `<div class="d-airline">${d.airline || ""} &middot; ${d.type || "?"} &middot; ${d.registration || "?"}</div>` +
+    `<div class="d-head"><span class="d-flightno">${escHtml(d.flight_no || d.callsign || d.hex)}</span></div>` +
+    `<div class="d-airline">${escHtml(d.airline || "")} &middot; ${escHtml(d.type || "?")} &middot; ${escHtml(d.registration || "?")}</div>` +
     `<div class="d-route">${route}</div>` +
     `<div class="d-grid">` +
       row("Altitude", f2(d.alt_ft, " ft")) +
       row("Ground speed", f2(d.gs_kt, " kt")) +
       row("Heading", f2(d.track_deg, "&deg;")) +
       row("Vert. rate", f2(d.vs_fpm, " fpm")) +
-      row("Callsign", d.callsign || "&mdash;") +
-      row("ICAO hex", d.hex) +
-      row("Source", d.source || "&mdash;") +
+      row("Callsign", d.callsign ? escHtml(d.callsign) : "&mdash;") +
+      row("ICAO hex", escHtml(d.hex)) +
+      row("Source", d.source ? escHtml(d.source) : "&mdash;") +
       row("Tracked", ago(d.first_seen)) +
     `</div>`;
   trailCoords.list = (d.track || []).map((p) => [p[2], p[1]]);
