@@ -923,9 +923,28 @@ function setStatus(text, cls) {
   }
 }
 
+// The airport schedule keeps the board populated even when no aircraft can be heard, so
+// say so plainly instead of leaving an empty map to look like an empty sky.
+const LIVE_DOWN =
+  "Live aircraft positions are unavailable right now (the public ADS-B feeds are limiting " +
+  "requests from this server). The board below is the airport schedule only, and it still updates.";
+
+const LIVE_DOWN_MAP =
+  "Live aircraft positions are unavailable right now (the public ADS-B feeds are limiting " +
+  "requests from this server). Open Flight status for the airport schedule.";
+
+function updateLiveNote(list) {
+  const down = list.length > 0 && !list.some((f) => f.position !== false && f.lat != null);
+  for (const n of document.querySelectorAll(".live-note")) {
+    n.textContent = down ? (n.classList.contains("live-note-map") ? LIVE_DOWN_MAP : LIVE_DOWN) : "";
+    n.classList.toggle("hidden", !down);
+  }
+}
+
 function onFlights(list) {
   state.flights = list;
   feedTs = Date.now();
+  updateLiveNote(list);
   rebuildAirlineFilter(list);
   renderBoard();
   render();

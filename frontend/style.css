@@ -167,6 +167,17 @@ body {
 .apx { cursor: pointer; border-bottom: 1px dotted color-mix(in srgb, var(--muted) 60%, transparent); }
 .apx:hover { color: var(--accent); border-bottom-color: var(--accent); }
 
+/* shown when the board has rows but no aircraft position at all */
+.live-note {
+  margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.45;
+  color: var(--text);
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  border: 1px solid color-mix(in srgb, #f59e0b 45%, transparent);
+}
+.live-note.hidden { display: none; }
+.live-note-map { position: absolute; z-index: 5; top: 56px; right: 12px; width: min(360px, calc(100% - 24px)); margin: 0; background: var(--panel-solid); }
+@media (max-width: 700px) { .live-note-map { top: auto; bottom: 64px; left: 12px; right: 12px; width: auto; } }
+
 /* scope banner: airport board / single-flight view */
 #board-scope {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px;
