@@ -270,3 +270,28 @@ def test_websocket_refuses_clients_past_the_cap(monkeypatch):
     monkeypatch.setattr(main.settings, "ws_max_clients", 0)
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws"):
         pass
+
+
+def test_responses_carry_security_headers():
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    client = TestClient(main.app)
+    for path in ("/api/airports", "/", "/api/status/6E203"):
+        h = client.get(path).headers
+        assert h["x-content-type-options"] == "nosniff"
+        assert h["x-frame-options"] == "DENY"
+        assert h["referrer-policy"] == "strict-origin-when-cross-origin"
+        csp = h["content-security-policy"]
+        assert "default-src 'self'" in csp and "object-src 'none'" in csp
+        assert "frame-ancestors 'none'" in csp
+
+
+def test_index_pins_maplibre_with_integrity_hashes():
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parents[2] / "frontend" / "index.html").read_text(encoding="utf-8")
+    for needle in ("maplibre-gl.js", "maplibre-gl.css"):
+        tag = next(line for line in html.splitlines() if needle in line)
+        assert 'integrity="sha384-' in tag and 'crossorigin="anonymous"' in tag

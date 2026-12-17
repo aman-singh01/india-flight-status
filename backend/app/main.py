@@ -19,6 +19,7 @@ from .fids.base import normalize_pushed
 from .ingest import feed_stats, run_ingest
 from .models import flight_dict
 from .movements import movement_log
+from .security import SecurityHeadersMiddleware
 from .status import lookup as status_lookup
 from .store import store
 from .ws import manager, push_loop
@@ -82,6 +83,7 @@ app = FastAPI(
         {"name": "ops", "description": "Health and ingest/resolver stats."},
     ],
 )
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
