@@ -329,3 +329,59 @@ async def test_grid_repolls_a_quiet_cell_once_its_answer_is_old(monkeypatch):
     await src.fetch()
     assert quiet in src._client.order
     assert "deferred" not in src.note
+
+
+def _all_limited():
+    return {c: [_Resp(429, headers={"retry-after": "60"})] for c in GRID}
+
+
+async def test_grid_pauses_after_a_sweep_where_every_cell_was_rate_limited(monkeypatch):
+    src, _ = _grid(monkeypatch, _all_limited())
+    assert await src.fetch() == []
+    assert "12/12 cells rate-limited" in src.note and "pausing 30s" in src.note
+    asked = len(src._client.order)
+    assert await src.fetch() == []  # inside the pause: no requests at all
+    assert len(src._client.order) == asked
+    assert src.note.startswith("paused ")
+
+
+async def test_grid_pause_doubles_up_to_the_cap_and_resets_once_a_sweep_gets_through(monkeypatch):
+    src, _ = _grid(monkeypatch)
+    for want in (30, 60, 60):
+        src._client.plan = _all_limited()
+        src._pause_until = 0.0  # the pause is over
+        await src.fetch()
+        assert f"pausing {want}s" in src.note
+    src._client.plan = {}  # now every cell answers 200
+    src._pause_until = 0.0
+    await src.fetch()
+    assert src._pause == 0.0 and "pausing" not in src.note
+
+
+async def test_grid_does_not_pause_when_only_some_cells_are_limited(monkeypatch):
+    plan = {c: [_Resp(429, headers={"retry-after": "60"})] for c in GRID[:11]}
+    src, _ = _grid(monkeypatch, plan)
+    await src.fetch()
+    assert "11/12 cells rate-limited" in src.note and "pausing" not in src.note
+    assert src._pause_until == 0.0
+
+
+async def test_grid_reports_unreachable_cells_instead_of_saying_ok(monkeypatch):
+    import httpx
+
+    src, _ = _grid(monkeypatch)
+
+    class Down(_GridHttp):
+        async def get(self, url):
+            raise httpx.ConnectTimeout("timed out")
+
+    src._client = Down()
+    assert await src.fetch() == []
+    assert src.note == "12/12 cells unreachable (ConnectTimeout)"
+
+
+async def test_grid_reports_unexpected_http_statuses(monkeypatch):
+    plan = {c: [_Resp(503)] for c in GRID}
+    src, _ = _grid(monkeypatch, plan)
+    await src.fetch()
+    assert src.note == "12/12 cells HTTP 503"
