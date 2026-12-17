@@ -24,6 +24,7 @@ Live status board for domestic flights over India, built on public ADS-B data. E
 - [Tests and CI](#tests-and-ci)
 - [Deployment](#deployment)
 - [Limitations](#limitations)
+- [Privacy](#privacy)
 
 ## Features
 
@@ -186,6 +187,10 @@ Measured locally with autocannon against the synthetic `demo` feed (45 aircraft)
 - **Schedule data.** Scheduled times, gates and delays need a schedule API key.
 - **Air India callsigns.** Many Air India legs use ATC callsigns like `AIC2CE` that don't map to a flight number. A FlightAware key resolves these, or you can add them to [`data/callsign_flightno.json`](backend/data/callsign_flightno.json).
 - **Route seed.** It is a snapshot. Airlines renumber flights seasonally, so it needs regenerating from time to time.
+
+## Privacy
+
+The hosted site counts visits with [GoatCounter](https://www.goatcounter.com), which sets no cookies and stores no IP addresses or personal profiles. It records the page, the referring site, the browser and screen size class, and the country, so the number of visitors can be reported. The counting script is served from this site (`frontend/goatcounter.js`, ISC licence); the only third-party request is the visit beacon to GoatCounter. Visits from localhost are not counted. To run without it, delete the `<script data-goatcounter>` tag from `frontend/index.html`.
 
 ## License
 
