@@ -35,6 +35,19 @@ class Settings(BaseSettings):
     # Refuse new WebSocket clients past this many, so one host cannot exhaust the process.
     ws_max_clients: int = 500
 
+    # Optional Redis (redis://host:6379/0). Unset = everything stays in-process. With it,
+    # the response cache and the rate-limit counters are shared by every instance.
+    redis_url: str = ""
+    # Seconds a built /api/flights and /api/stats body is reused. The feed moves every
+    # >= 5 s, so 1 s is invisible to users. 0 disables the cache.
+    cache_ttl: float = 1.0
+    # Requests per client per minute on /api/*. 0 (default) = off. Behind a reverse
+    # proxy also set TRUST_PROXY_HEADERS, or every client looks like the proxy.
+    rate_limit_per_min: int = 0
+    # Use the last X-Forwarded-For hop (the one our own proxy appended) as the client IP.
+    # Only safe when exactly one trusted proxy sits in front of the app.
+    trust_proxy_headers: bool = False
+
     # lat_min, lat_max, lon_min, lon_max  -- covers mainland India + Andaman & Nicobar + Lakshadweep.
     india_bbox: tuple[float, float, float, float] = (6.0, 37.5, 67.0, 98.5)
 
