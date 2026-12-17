@@ -47,12 +47,20 @@ class GridPollSource(Source):
     # only after quiet_period -- its aircraft outlive that anyway (STALE_TTL).
     quiet_max = 5  # aircraft
     quiet_period = 110.0  # seconds
+    # When every cell of a sweep is rate-limited the shared address is out of quota, and
+    # sweeping again at once only asks for more 429s. Sit out a growing pause instead
+    # (capped well under STALE_TTL, so aircraft already tracked do not expire meanwhile).
+    backoff_min = 30.0  # seconds after the first fully rate-limited sweep
+    backoff_max = 60.0
 
     def __init__(self) -> None:
         self._client = httpx.AsyncClient(timeout=self.timeout, headers={"User-Agent": _UA})
         self._warned: set[int] = set()
         self._last_ok: dict[tuple[int, int], float] = {}  # cell -> when it last returned data
         self._last_n: dict[tuple[int, int], int] = {}  # cell -> aircraft in that answer
+        self._pause_until = 0.0  # no sweeps before this time (see backoff_min)
+        self._pause = 0.0  # length of the current pause; 0 when the last sweep got through
+        self._net_err = ""  # class name of the last connection error, for the health note
 
     def _quiet(self, cell: tuple[int, int], now: float) -> bool:
         return (
@@ -66,10 +74,15 @@ class GridPollSource(Source):
             return await self._client.get(url)
         except httpx.HTTPError as e:
             log.debug("%s cell %s,%s: %s", self.name, lat, lon, e)
+            self._net_err = e.__class__.__name__
             return None
 
     async def fetch(self) -> list[dict]:
         out: dict[str, dict] = {}
+        left = self._pause_until - time.time()
+        if left > 0:
+            self.note = f"paused {round(left)}s after every cell was rate-limited"
+            return []
         grid = GRID[:]
         random.shuffle(grid)
         # Least-recently-served first. The limiter cuts a sweep short at a roughly fixed
@@ -79,7 +92,8 @@ class GridPollSource(Source):
         total = len(grid)
         grid = [c for c in grid if not self._quiet(c, now)]
         deferred = total - len(grid)
-        limited = blocked = recovered = 0
+        limited = blocked = recovered = unreachable = 0
+        other: dict[int, int] = {}  # unexpected HTTP status -> cells
         waited = 0.0
         for i, cell in enumerate(grid):
             r = await self._get(*cell)
@@ -92,7 +106,7 @@ class GridPollSource(Source):
                     if r is not None and r.status_code == 200:
                         recovered += 1
             if r is None:
-                pass
+                unreachable += 1
             elif r.status_code == 429:
                 limited += 1
             elif r.status_code in (401, 403):
@@ -109,6 +123,7 @@ class GridPollSource(Source):
                         seen += 1
                 self._last_ok[cell], self._last_n[cell] = time.time(), seen
             else:
+                other[r.status_code] = other.get(r.status_code, 0) + 1
                 log.debug("%s cell %s,%s: HTTP %s", self.name, *cell, r.status_code)
             if i < len(grid) - 1:
                 await asyncio.sleep(self.spacing)
@@ -123,6 +138,16 @@ class GridPollSource(Source):
             bits.append(f"{recovered} recovered after Retry-After")
         if blocked:
             bits.append(f"{blocked}/{len(grid)} cells HTTP 401/403")
+        if unreachable:
+            bits.append(f"{unreachable}/{len(grid)} cells unreachable ({self._net_err or 'no response'})")
+        for code, n in sorted(other.items()):
+            bits.append(f"{n}/{len(grid)} cells HTTP {code}")
+        if len(grid) >= 3 and limited == len(grid):
+            self._pause = min(self.backoff_max, self._pause * 2) if self._pause else self.backoff_min
+            self._pause_until = time.time() + self._pause
+            bits.append(f"pausing {round(self._pause)}s")
+        elif limited < len(grid):
+            self._pause = 0.0
         self.note = "; ".join(bits) or "ok"
         if deferred:
             self.note += f" ({deferred} quiet cells deferred)"
