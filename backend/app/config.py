@@ -27,8 +27,13 @@ class Settings(BaseSettings):
     include_ga: bool = False
     persist: bool = True
     db_path: str = "flights.db"
+    # Position history older than this is deleted (hourly), so the SQLite file stays bounded.
+    # 0 keeps everything.
+    history_keep_hours: float = 48.0
     track_maxlen: int = 900
     cors_origins: str = "*"
+    # Refuse new WebSocket clients past this many, so one host cannot exhaust the process.
+    ws_max_clients: int = 500
 
     # lat_min, lat_max, lon_min, lon_max  -- covers mainland India + Andaman & Nicobar + Lakshadweep.
     india_bbox: tuple[float, float, float, float] = (6.0, 37.5, 67.0, 98.5)

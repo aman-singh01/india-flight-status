@@ -239,3 +239,34 @@ async def test_health_reports_per_feed_status(monkeypatch):
     from app import schemas
 
     schemas.Health(**h)  # the payload matches the declared response model
+
+
+def test_history_rejects_bad_parameters():
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    client = TestClient(main.app)  # no lifespan: no ingest loop, no database
+    assert client.get("/api/history", params={"at": 1_700_000_000}).status_code == 200
+    for params in (
+        {"at": "nan"},
+        {"at": -5},
+        {"at": 1_700_000_000, "window": 0},
+        {"at": 1_700_000_000, "window": 10**9},
+        {"at": 1_700_000_000, "window": "inf"},
+    ):
+        assert client.get("/api/history", params=params).status_code == 422, params
+    assert client.get("/api/history").status_code == 422  # `at` is required
+
+
+def test_websocket_refuses_clients_past_the_cap(monkeypatch):
+    import pytest
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    from app import main
+
+    client = TestClient(main.app)
+    monkeypatch.setattr(main.settings, "ws_max_clients", 0)
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws"):
+        pass
