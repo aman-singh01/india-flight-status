@@ -313,3 +313,15 @@ def test_analytics_is_self_hosted_and_allowed_by_csp():
     origin = endpoint.rsplit("/count", 1)[0]
     csp = TestClient(main.app).get("/").headers["content-security-policy"]
     assert origin in csp.split("connect-src")[1].split(";")[0]
+
+
+def test_live_positions_down_notice_is_wired_into_both_views():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "frontend"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    js = (root / "app.js").read_text(encoding="utf-8")
+    assert html.count('class="live-note') == 2  # one in the board view, one over the map
+    assert "list.some((f) => f.position !== false && f.lat != null)" in js
+    assert "updateLiveNote(list);" in js
+    assert "n.textContent = down" in js  # plain text, never innerHTML
