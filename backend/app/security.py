@@ -17,7 +17,8 @@ CSP = "; ".join(
         "style-src 'self' 'unsafe-inline' https://unpkg.com",
         "img-src 'self' data: blob: https:",
         "font-src 'self' data:",
-        "connect-src 'self' ws: wss: https://server.arcgisonline.com https://tiles.stadiamaps.com",
+        "connect-src 'self' ws: wss: https://server.arcgisonline.com https://tiles.stadiamaps.com "
+        "https://india-flight-status.goatcounter.com",
         "worker-src blob:",
         "child-src blob:",
         "object-src 'none'",

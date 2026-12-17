@@ -295,3 +295,21 @@ def test_index_pins_maplibre_with_integrity_hashes():
     for needle in ("maplibre-gl.js", "maplibre-gl.css"):
         tag = next(line for line in html.splitlines() if needle in line)
         assert 'integrity="sha384-' in tag and 'crossorigin="anonymous"' in tag
+
+
+def test_analytics_is_self_hosted_and_allowed_by_csp():
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    root = Path(__file__).resolve().parents[2] / "frontend"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    tag = next(line for line in html.splitlines() if "data-goatcounter" in line)
+    assert 'src="goatcounter.js"' in tag  # served from this site, not a third-party host
+    assert (root / "goatcounter.js").read_text(encoding="utf-8").lstrip().startswith("// GoatCounter")
+    endpoint = tag.split('data-goatcounter="')[1].split('"')[0]
+    origin = endpoint.rsplit("/count", 1)[0]
+    csp = TestClient(main.app).get("/").headers["content-security-policy"]
+    assert origin in csp.split("connect-src")[1].split(";")[0]
