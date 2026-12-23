@@ -8,7 +8,7 @@
 Live status board for domestic flights over India, built on public ADS-B data. Each flight shows its phase, route, altitude and speed. With a schedule API key it also shows scheduled and estimated times, gate and delay.
 
 **Live demo:** https://india-flight-status.onrender.com
-(free tier, so the first request after a while takes about 40 seconds to wake up)
+(free tier, so the first request after a while can take 20 to 40 seconds to wake up)
 
 ![Status board](docs/board.png)
 
@@ -22,6 +22,7 @@ Live status board for domestic flights over India, built on public ADS-B data. E
 - [Configuration](#configuration)
 - [API](#api)
 - [Tests and CI](#tests-and-ci)
+- [Performance](#performance)
 - [Deployment](#deployment)
 - [Limitations](#limitations)
 - [Privacy](#privacy)
